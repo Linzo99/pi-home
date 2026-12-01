@@ -245,6 +245,81 @@ public final class Addons {
         prefs().edit().putString("off", new JSONArray(o).toString()).apply();
     }
 
+    /** a collection's source answered by Pi TV itself, not an add-on */
+    public static final String PITV = "pitv", RECOMMENDED = "recommended";
+
+    /**
+     * "For you": for the last few titles of this kind watched (then saved in Ma liste), the add-on
+     * catalogue that gives the titles like a given one (AIOMetadata's More Like This), their
+     * answers taken in turn, the ones already watched and the adult ones left out
+     */
+    private Row recommended(String type) {
+        Row row = new Row("Pour vous", kind(type), new ArrayList<>());
+        row.type = type;
+        Addon similar = null;
+        synchronized (list) {
+            for (Addon a : list) {
+                JSONArray cats = a.manifest == null || !enabled(a.url) ? null : a.manifest.optJSONArray("catalogs");
+                for (int i = 0; cats != null && i < cats.length(); i++) {
+                    JSONObject c = cats.optJSONObject(i);
+                    if (c != null && type.equals(c.optString("type")) && "aiom.similar".equals(c.optString("id"))) similar = a;
+                }
+            }
+        }
+        if (similar == null) return row;
+        // the seeds: the series of the episodes watched, the films; the latest first
+        Library lib = Library.get(app);
+        java.util.LinkedHashSet<String> seeds = new java.util.LinkedHashSet<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Library.Progress p : lib.history()) {
+            Model.Item i = p.item;
+            if (i.adult || i.sid == null || !type.equals(i.stype)) continue;
+            String id = i.sid.split(":")[0].startsWith("tt") ? i.sid.split(":")[0] : i.sid.replaceFirst(":\\d+:\\d+$", "");
+            seen.add(id);
+            if (seeds.size() < 6) seeds.add(id);
+        }
+        for (Model.Item i : lib.favs(kind(type))) {
+            if (i.adult || i.sid == null) continue;
+            seen.add(i.sid);
+            if (seeds.size() < 6) seeds.add(i.sid);
+        }
+        if (seeds.isEmpty()) return row;
+        Addon a = similar;
+        List<Future<List<Model.Item>>> asks = new ArrayList<>();
+        for (String id : seeds) asks.add(searchPool.submit(() -> {
+            List<Model.Item> l = new ArrayList<>();
+            JSONArray metas = new JSONObject(cached(a.base + "/catalog/" + type + "/aiom.similar/similar=" + enc(id) + ".json", false)).optJSONArray("metas");
+            for (int k = 0; metas != null && k < metas.length(); k++) {
+                Model.Item it = item(metas.optJSONObject(k), type);
+                if (it != null) l.add(it);
+            }
+            return l;
+        }));
+        List<List<Model.Item>> lists = new ArrayList<>();
+        for (Future<List<Model.Item>> f : asks) {
+            try {
+                lists.add(f.get(20, TimeUnit.SECONDS));
+            } catch (Exception e) {
+                Log.w("PiTV", "recommended: " + e);
+            }
+        }
+        // one from each in turn: the latest watched leads, none takes the whole row
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (int k = 0; row.items.size() < 60; k++) {
+            boolean any = false;
+            for (List<Model.Item> l : lists) {
+                if (k >= l.size()) continue;
+                any = true;
+                Model.Item it = l.get(k);
+                if (seen.contains(it.sid) || !keys.add(it.key())) continue;
+                row.items.add(it);
+                byKey.putIfAbsent(it.key(), it);
+            }
+            if (!any) break;
+        }
+        return row;
+    }
+
     /** an add-on switched to 18+ by hand (one whose manifest doesn't say it is) */
     public void setMarked(String url, boolean on) {
         java.util.Set<String> m = marked();
@@ -549,6 +624,8 @@ public final class Addons {
      * may be switched off, the collection still names it
      */
     public Row catalog(String addonId, String type, String catalogId, String genre) {
+        // Pi TV's own: titles like the ones watched lately (Trakt's need an account linked)
+        if (PITV.equals(addonId) && RECOMMENDED.equals(catalogId)) return recommended(type);
         List<Addon> all;
         synchronized (list) {
             all = new ArrayList<>(list);

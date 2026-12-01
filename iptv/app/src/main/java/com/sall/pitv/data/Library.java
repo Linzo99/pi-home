@@ -141,6 +141,13 @@ public final class Library {
     }
 
     /** films and episodes started but not finished, the latest first; one entry per series */
+    /** everything watched, finished or not, the latest first (private mode's titles left out) */
+    public synchronized List<Progress> history() {
+        List<Progress> all = new ArrayList<>(progress.values());
+        all.sort((a, b) -> Long.compare(b.time, a.time));
+        return all;
+    }
+
     public List<Progress> continueWatching() {
         List<Progress> all = new ArrayList<>(progress.values());
         all.sort((a, b) -> Long.compare(b.time, a.time));

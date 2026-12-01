@@ -10,16 +10,16 @@
           {
             "type": "movie",
             "genre": "",
-            "addonId": "aio-metadata",
+            "addonId": "pitv",
             "provider": "addon",
-            "catalogId": "trakt.recommendations.movies"
+            "catalogId": "recommended"
           },
           {
             "type": "series",
             "genre": "",
-            "addonId": "aio-metadata",
+            "addonId": "pitv",
             "provider": "addon",
-            "catalogId": "trakt.recommendations.shows"
+            "catalogId": "recommended"
           }
         ],
         "hideTitle": false,
@@ -31,13 +31,13 @@
         "catalogSources": [
           {
             "type": "movie",
-            "addonId": "aio-metadata",
-            "catalogId": "trakt.recommendations.movies"
+            "addonId": "pitv",
+            "catalogId": "recommended"
           },
           {
             "type": "series",
-            "addonId": "aio-metadata",
-            "catalogId": "trakt.recommendations.shows"
+            "addonId": "pitv",
+            "catalogId": "recommended"
           }
         ],
         "focusGifEnabled": true,
