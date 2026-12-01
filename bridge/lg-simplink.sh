@@ -87,7 +87,23 @@ handle() { # $1=opcode line  $2=first parameter value
 : > $LOG
 # once a second: Pi Home's Veille/Redémarrer requests (the launcher can't do either without
 # root), the sleep timer, and every 2 minutes a reminder to the TV that the Pi is still here
-(left=0; tick=0; synced=0
+# the Bluetooth chip (BCM4345C0, shared with the Wi-Fi) can stop with a "Hardware Error"; Android's
+# stack then crashes, restarts, and gives up after a few: rebinding the chip's driver power-cycles
+# it and reloads its firmware
+BTLOG=$DIR/bt-watch.log
+btreset() {
+  echo "$(date '+%F %T') reset: $1" >> $BTLOG
+  # a short log: its last 200 lines
+  [ $(wc -l < $BTLOG) -gt 200 ] && { tail -n 100 $BTLOG > $BTLOG.tmp; mv $BTLOG.tmp $BTLOG; }
+  cmd bluetooth_manager disable; sleep 2
+  stop vendor.bluetooth-rpi
+  echo serial0-0 > /sys/bus/serial/drivers/hci_uart_bcm/unbind; sleep 1
+  echo serial0-0 > /sys/bus/serial/drivers/hci_uart_bcm/bind; sleep 3
+  start vendor.bluetooth-rpi; sleep 2
+  cmd bluetooth_manager enable
+}
+
+(left=0; tick=0; synced=0; crashes=-1; btoff=0; btcool=0
 while :; do
   sleep 1
   tick=$((tick + 1))
@@ -96,6 +112,22 @@ while :; do
   # every 30 s until it works, then every 6 hours
   if { [ $synced -eq 0 ] && [ $((tick % 30)) -eq 0 ]; } || [ $((tick % 21600)) -eq 0 ]; then
     [ "$(cmd network_time_update_service force_refresh 2>/dev/null)" = true ] && synced=1
+  fi
+  # every 15 s: Bluetooth crashed since the last look, or meant on but stuck off, gets a reset
+  # (then 3 minutes' rest, so a chip that won't come back isn't reset in a loop)
+  if [ $btcool -gt 0 ]; then
+    btcool=$((btcool - 1))
+  elif [ $((tick % 15)) -eq 0 ]; then
+    bs=$(dumpsys bluetooth_manager 2>/dev/null)
+    st=$(echo "$bs" | sed -n 's/^  state: *//p' | head -1)
+    cr=$(echo "$bs" | sed -n 's/^Bluetooth crashed \([0-9]*\) time.*/\1/p' | head -1)
+    why=
+    if [ -n "$cr" ] && [ $crashes -ge 0 ] && [ "$cr" -gt $crashes ]; then why="crashed ($cr since boot)"
+    elif [ -n "$st" ] && [ "$st" != ON ] && [ "$(settings get global bluetooth_on)" = 1 ]; then
+      btoff=$((btoff + 1)); [ $btoff -ge 2 ] && why="stuck in $st"
+    else btoff=0; fi
+    [ -n "$cr" ] && crashes=$cr
+    if [ -n "$why" ]; then btreset "$why" & btcool=180; btoff=0; fi
   fi
   if [ $((tick % 120)) -eq 0 ]; then
     pa
@@ -115,12 +147,7 @@ while :; do
     reboot) svc power reboot || reboot;;
     # the Bluetooth chip can stop answering after a "Hardware Error" and Android then gives up
     # after a few crashes: rebinding its driver power-cycles the chip and reloads its firmware
-    bt-restart) (cmd bluetooth_manager disable; sleep 2
-        stop vendor.bluetooth-rpi
-        echo serial0-0 > /sys/bus/serial/drivers/hci_uart_bcm/unbind; sleep 1
-        echo serial0-0 > /sys/bus/serial/drivers/hci_uart_bcm/bind; sleep 3
-        start vendor.bluetooth-rpi; sleep 2
-        cmd bluetooth_manager enable) &;;
+    bt-restart) btreset "asked from Pi Home" & btcool=60;;
     # Pi Home's recent apps: "Tout fermer", or Up on one app
     "stop "*) for p in ${r#stop }; do am force-stop "$p"; done;;
     # Pi Home's app updates: APKs it downloaded into its own files, installed in the background
