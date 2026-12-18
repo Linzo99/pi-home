@@ -4,7 +4,6 @@ import com.sall.pitv.R;
 import com.sall.pitv.player.*;
 import com.sall.pitv.iptv.*;
 import com.sall.pitv.addons.*;
-import com.sall.pitv.plugins.*;
 import com.sall.pitv.data.*;
 import com.sall.pitv.net.*;
 
@@ -52,7 +51,7 @@ public final class Images {
 
     /** shows url in v at about w×h pixels; alpha for logos, which are often transparent */
     public void load(ImageView v, String url, int w, int h, boolean alpha) {
-        if (url == null || url.isEmpty() || !url.startsWith("http")) {
+        if (url == null || url.isEmpty() || !url.startsWith("http") && !com.sall.pitv.manga.MangaImages.isCover(url)) {
             v.setTag(R.id.image_url, null);
             v.setImageDrawable(null);
             return;
@@ -84,7 +83,8 @@ public final class Images {
         try {
             File f = new File(dir, md5(url));
             if (!f.exists()) {
-                byte[] data = Net.bytes(url);
+                // a manga cover: through its source, with the headers it asks for
+                byte[] data = com.sall.pitv.manga.MangaImages.isCover(url) ? com.sall.pitv.manga.MangaImages.cover(url) : Net.bytes(url);
                 File tmp = new File(f.getPath() + ".part");
                 try (FileOutputStream o = new FileOutputStream(tmp)) {
                     o.write(data);

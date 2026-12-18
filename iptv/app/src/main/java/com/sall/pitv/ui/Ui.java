@@ -4,7 +4,6 @@ import com.sall.pitv.R;
 import com.sall.pitv.player.*;
 import com.sall.pitv.iptv.*;
 import com.sall.pitv.addons.*;
-import com.sall.pitv.plugins.*;
 import com.sall.pitv.data.*;
 import com.sall.pitv.net.*;
 
@@ -32,6 +31,17 @@ import androidx.recyclerview.widget.RecyclerView;
  */
 public final class Ui {
     public static final int RED = 0xFFE50914, BG = 0xFF141414, CARD = 0xFF2A2A2A, DIM = 0xB3FFFFFF, FAINT = 0x80FFFFFF;
+    /** Netflix-style controls: small corners, dark grey at rest, solid white when highlighted */
+    public static final int CONTROL = 0xFF2E2E2E, CONTROL_ON = 0xFF454545;
+    public static final float RADIUS = 4;
+
+    /**
+     * a tab's or chip's background: white when highlighted, grey when it's the one open,
+     * nothing otherwise
+     */
+    public static Drawable chip(Context c, boolean focused, boolean on) {
+        return focused ? rounded(Color.WHITE, dp(c, RADIUS)) : on ? rounded(CONTROL_ON, dp(c, RADIUS)) : null;
+    }
 
     public static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
@@ -116,7 +126,8 @@ public final class Ui {
     }
 
     /**
-     * a pill button: grey, white when highlighted. Returns the view; the icon may be 0.
+     * a button, Netflix-style: a dark grey rectangle with small corners, solid white with black
+     * text when highlighted. Returns the view; the icon may be 0.
      */
     public static TextView button(Context c, int icon, String label, View.OnClickListener click) {
         TextView b = text(c, 14, Color.WHITE, true);
@@ -124,7 +135,7 @@ public final class Ui {
         b.setGravity(Gravity.CENTER_VERTICAL);
         b.setFocusable(true);
         b.setClickable(true);
-        b.setPadding(dp(c, 20), dp(c, 9), dp(c, 20), dp(c, 9));
+        b.setPadding(dp(c, 18), dp(c, 9), dp(c, 18), dp(c, 9));
         if (icon != 0) {
             Drawable d = c.getDrawable(icon).mutate();
             d.setBounds(0, 0, dp(c, 18), dp(c, 18));
@@ -133,7 +144,7 @@ public final class Ui {
         }
         Runnable style = () -> {
             boolean has = b.hasFocus();
-            b.setBackground(has ? rounded(Color.WHITE, dp(c, 22)) : glass(c, dp(c, 22), 0));
+            b.setBackground(rounded(has ? Color.WHITE : CONTROL, dp(c, RADIUS)));
             b.setTextColor(has ? Color.BLACK : Color.WHITE);
             b.setCompoundDrawableTintList(ColorStateList.valueOf(has ? Color.BLACK : Color.WHITE));
         };
@@ -141,9 +152,67 @@ public final class Ui {
         b.setOnFocusChangeListener((v, has) -> {
             style.run();
             if (has) unclip(v);
-            v.animate().scaleX(has ? 1.05f : 1f).scaleY(has ? 1.05f : 1f).setDuration(120).start();
+            v.animate().scaleX(has ? 1.04f : 1f).scaleY(has ? 1.04f : 1f).setDuration(120).start();
         });
         b.setOnClickListener(click);
+        return b;
+    }
+
+    /**
+     * an action shown by its icon alone; its label appears beside it while it's highlighted, so
+     * the remote's user knows what it does before pressing
+     */
+    public static TextView icon(Context c, int icon, String label, View.OnClickListener click) {
+        TextView b = button(c, icon, "", click);
+        b.setContentDescription(label);
+        b.setPadding(dp(c, 12), dp(c, 9), dp(c, 12), dp(c, 9));
+        b.setCompoundDrawablePadding(0);
+        View.OnFocusChangeListener base = b.getOnFocusChangeListener();
+        b.setOnFocusChangeListener((v, has) -> {
+            b.setText(has ? label : "");
+            b.setCompoundDrawablePadding(has ? dp(c, 8) : 0);
+            b.setPadding(dp(c, has ? 16 : 12), dp(c, 9), dp(c, has ? 18 : 12), dp(c, 9));
+            if (base != null) base.onFocusChange(v, has);
+        });
+        return b;
+    }
+
+    /**
+     * a button over a picture (the player's): no background at rest, only its icon and label,
+     * solid white when highlighted, as on Netflix
+     */
+    public static TextView ghost(Context c, int icon, String label, View.OnClickListener click) {
+        TextView b = button(c, icon, label, click);
+        Runnable style = () -> {
+            boolean has = b.hasFocus();
+            b.setBackground(has ? rounded(Color.WHITE, dp(c, RADIUS)) : null);
+            b.setTextColor(has ? Color.BLACK : Color.WHITE);
+            // a shadow keeps white text readable over the picture; black text on white needs none
+            b.setShadowLayer(has ? 0 : dp(c, 4), 0, 0, 0x99000000);
+            b.setCompoundDrawableTintList(ColorStateList.valueOf(has ? Color.BLACK : Color.WHITE));
+        };
+        style.run();
+        b.setOnFocusChangeListener((v, has) -> {
+            style.run();
+            if (has) unclip(v);
+            v.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f).setDuration(120).start();
+        });
+        return b;
+    }
+
+    /** a see-through action shown by its icon alone, its label beside it while highlighted */
+    public static TextView ghostIcon(Context c, int icon, String label, View.OnClickListener click) {
+        TextView b = ghost(c, icon, "", click);
+        b.setContentDescription(label);
+        b.setCompoundDrawablePadding(0);
+        b.setPadding(dp(c, 12), dp(c, 9), dp(c, 12), dp(c, 9));
+        View.OnFocusChangeListener base = b.getOnFocusChangeListener();
+        b.setOnFocusChangeListener((v, has) -> {
+            b.setText(has ? label : "");
+            b.setCompoundDrawablePadding(has ? dp(c, 8) : 0);
+            b.setPadding(dp(c, has ? 16 : 12), dp(c, 9), dp(c, has ? 18 : 12), dp(c, 9));
+            if (base != null) base.onFocusChange(v, has);
+        });
         return b;
     }
 
@@ -246,6 +315,63 @@ public final class Ui {
     static String duration(long ms) {
         long m = ms / 60000;
         return m >= 60 ? (m / 60) + " h " + String.format(java.util.Locale.FRANCE, "%02d", m % 60) : m + " min";
+    }
+
+    /**
+     * a backdrop: a landscape picture (a film's) cropped around its centre, a portrait one (a
+     * manga's cover) filling the width from its top, where the faces and the title are, instead
+     * of a zoom on its middle
+     */
+    public static final class Backdrop extends android.widget.ImageView {
+        public Backdrop(Context c) {
+            super(c);
+            setScaleType(ScaleType.CENTER_CROP);
+            setCropToPadding(true);
+        }
+
+        @Override
+        public void setImageDrawable(Drawable d) {
+            super.setImageDrawable(d);
+            fit();
+        }
+
+        @Override
+        protected boolean setFrame(int l, int t, int r, int b) {
+            boolean changed = super.setFrame(l, t, r, b);
+            fit();
+            return changed;
+        }
+
+        private void fit() {
+            Drawable d = getDrawable();
+            int vw = getWidth(), vh = getHeight();
+            if (d == null || vw == 0 || vh == 0 || d.getIntrinsicWidth() <= 0) return;
+            int dw = d.getIntrinsicWidth(), dh = d.getIntrinsicHeight();
+            if (dh <= dw) {
+                if (getScaleType() != ScaleType.CENTER_CROP) setScaleType(ScaleType.CENTER_CROP);
+                return;
+            }
+            float scale = Math.max((float) vw / dw, (float) vh / dh);
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.setScale(scale, scale);
+            m.postTranslate((vw - dw * scale) / 2f, 0);
+            setScaleType(ScaleType.MATRIX);
+            setImageMatrix(m);
+        }
+    }
+
+    /** a QR code of [text], black on white, [size] pixels square; null if it can't be made */
+    static android.graphics.Bitmap qr(String text, int size) {
+        try {
+            com.google.zxing.common.BitMatrix m = new com.google.zxing.qrcode.QRCodeWriter().encode(text,
+                    com.google.zxing.BarcodeFormat.QR_CODE, size, size,
+                    java.util.Collections.singletonMap(com.google.zxing.EncodeHintType.MARGIN, 1));
+            int[] px = new int[size * size];
+            for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) px[y * size + x] = m.get(x, y) ? Color.BLACK : Color.WHITE;
+            return android.graphics.Bitmap.createBitmap(px, size, size, android.graphics.Bitmap.Config.RGB_565);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private Ui() {

@@ -128,7 +128,9 @@ public class PlayerActivity extends Activity {
     private View cover;
     private TextView subtitles, message;
     private ProgressBar spinner;
-    private LinearLayout overlay, buttons;
+    /** the controls: a bar at the top (the title), one at the bottom (progress and buttons), as on Netflix */
+    private FrameLayout overlay;
+    private LinearLayout buttons;
     private ImageView logo;
     private TextView title, subtitle, times, nextLine, playButton;
     private ProgressBar seek;
@@ -207,14 +209,12 @@ public class PlayerActivity extends Activity {
         if (player != null) player.pause();
         // the launcher's row, when Home is pressed during playback
         TvHome.sync(this);
-        Adult.stopped();
         super.onStop();
     }
 
     @Override
     protected void onStart() {
         super.onStart();
-        Adult.started();
         if (player != null && item != null && stopped) {
             // back from standby: a live stream must start again from now
             if (live) start(0);
@@ -615,7 +615,7 @@ public class PlayerActivity extends Activity {
     }
 
     private static void saveSource(Context c, Model.Item i) {
-        if (Library.incognito || i.adult) return;
+        if (Library.incognito) return;
         c.getSharedPreferences("player", MODE_PRIVATE).edit().putString(sourceKey(i), i.source).putString("src.latest", i.source).apply();
     }
 
@@ -868,24 +868,32 @@ public class PlayerActivity extends Activity {
         mp.topMargin = dp(90);
         root.addView(message, mp);
 
-        overlay = new LinearLayout(this);
-        overlay.setOrientation(LinearLayout.VERTICAL);
-        overlay.setPadding(dp(48), dp(60), dp(48), dp(28));
-        overlay.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x00000000, 0xB3000000, 0xF2000000}));
+        overlay = new FrameLayout(this);
+        // the title, at the top left over a shade
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(48), dp(32), dp(48), dp(56));
+        head.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xE6000000, 0x80000000, 0x00000000}));
         logo = new ImageView(this);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        head.addView(logo, Ui.margins(dp(84), dp(48), 0, 0, dp(14), 0));
+        head.addView(logo, Ui.margins(dp(84), dp(48), 0, 0, dp(16), 0));
         LinearLayout tt = new LinearLayout(this);
         tt.setOrientation(LinearLayout.VERTICAL);
-        title = Ui.line(this, 22, Color.WHITE, true);
+        title = Ui.line(this, 24, Color.WHITE, true);
+        title.setShadowLayer(dp(4), 0, 0, 0x99000000);
         tt.addView(title);
-        subtitle = Ui.line(this, 13, Ui.DIM, false);
-        tt.addView(subtitle, Ui.margins(-1, -2, 0, dp(5), 0, 0));
+        subtitle = Ui.line(this, 14, Ui.DIM, false);
+        tt.addView(subtitle, Ui.margins(-1, -2, 0, dp(6), 0, 0));
         head.addView(tt, new LinearLayout.LayoutParams(0, -2, 1f));
-        overlay.addView(head);
+        overlay.addView(head, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
+        // at the bottom: the progress, what's next, the buttons
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setClipChildren(false);
+        bottom.setClipToPadding(false);
+        bottom.setPadding(dp(48), dp(90), dp(48), dp(28));
+        bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x00000000, 0xB3000000, 0xF2000000}));
         LinearLayout sr = new LinearLayout(this);
         sr.setGravity(Gravity.CENTER_VERTICAL);
         seek = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -893,45 +901,56 @@ public class PlayerActivity extends Activity {
         seek.setProgressTintList(ColorStateList.valueOf(Ui.RED));
         seek.setSecondaryProgressTintList(ColorStateList.valueOf(0x80FFFFFF));
         seek.setProgressBackgroundTintList(ColorStateList.valueOf(0x40FFFFFF));
-        sr.addView(seek, new LinearLayout.LayoutParams(0, dp(4), 1f));
-        times = Ui.line(this, 12, Ui.DIM, false);
-        sr.addView(times, Ui.margins(-2, -2, dp(14), 0, 0, 0));
+        sr.addView(seek, new LinearLayout.LayoutParams(0, dp(5), 1f));
+        times = Ui.line(this, 14, Color.WHITE, true);
+        sr.addView(times, Ui.margins(-2, -2, dp(18), 0, 0, 0));
         sr.setFocusable(true);
-        sr.setPadding(0, dp(8), 0, dp(8));
-        sr.setOnFocusChangeListener((v, has) -> seek.setScaleY(has ? 2f : 1f));
+        sr.setPadding(0, dp(10), 0, dp(10));
+        // highlighted: the bar grows, as Netflix's does under the thumb
+        sr.setOnFocusChangeListener((v, has) -> seek.setScaleY(has ? 2.2f : 1f));
         seekRow = sr;
-        overlay.addView(sr, Ui.margins(-1, -2, 0, dp(14), 0, 0));
-        nextLine = Ui.line(this, 12, Ui.FAINT, false);
-        overlay.addView(nextLine, Ui.margins(-1, -2, 0, dp(2), 0, 0));
+        bottom.addView(sr);
+        nextLine = Ui.line(this, 13, Ui.FAINT, false);
+        bottom.addView(nextLine, Ui.margins(-1, -2, 0, dp(2), 0, 0));
 
         buttons = new LinearLayout(this);
-        playButton = Ui.button(this, R.drawable.ic_pause, "Pause", v -> togglePlay());
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        buttons.setClipChildren(false);
+        buttons.setClipToPadding(false);
+        playButton = Ui.ghost(this, R.drawable.ic_pause, "Pause", v -> togglePlay());
         buttons.addView(playButton);
-        TextView toLive = Ui.button(this, 0, "Direct", v -> goLive());
+        TextView back10 = Ui.ghost(this, R.drawable.ic_replay, "10 s", v -> seekBy(-10_000));
+        back10.setTag("back10");
+        buttons.addView(back10, Ui.margins(-2, -2, dp(6), 0, 0, 0));
+        TextView fwd10 = Ui.ghost(this, R.drawable.ic_forward, "10 s", v -> seekBy(10_000));
+        fwd10.setTag("fwd10");
+        buttons.addView(fwd10, Ui.margins(-2, -2, dp(6), 0, 0, 0));
+        TextView toLive = Ui.ghost(this, R.drawable.ic_live, "Direct", v -> goLive());
         toLive.setTag("live");
-        buttons.addView(toLive, Ui.margins(-2, -2, dp(10), 0, 0, 0));
-        TextView audio = Ui.button(this, R.drawable.ic_audio, "Audio", v -> pickTrack(C.TRACK_TYPE_AUDIO));
-        audio.setTag("audio");
-        buttons.addView(audio, Ui.margins(-2, -2, dp(10), 0, 0, 0));
-        TextView subs = Ui.button(this, R.drawable.ic_subtitles, "Sous-titres", v -> pickTrack(C.TRACK_TYPE_TEXT));
-        subs.setTag("subs");
-        buttons.addView(subs, Ui.margins(-2, -2, dp(10), 0, 0, 0));
-        TextView next = Ui.button(this, R.drawable.ic_next, "Épisode suivant", v -> {
+        buttons.addView(toLive, Ui.margins(-2, -2, dp(6), 0, 0, 0));
+        TextView next = Ui.ghost(this, R.drawable.ic_next, "Épisode suivant", v -> {
             if (index + 1 < items.size()) {
                 saveProgress(true);
                 load(index + 1, 0);
             }
         });
         next.setTag("next");
-        buttons.addView(next, Ui.margins(-2, -2, dp(10), 0, 0, 0));
-        TextView list = Ui.button(this, R.drawable.ic_list, "Chaînes", v -> showChannels(true));
+        buttons.addView(next, Ui.margins(-2, -2, dp(6), 0, 0, 0));
+        TextView audio = Ui.ghost(this, R.drawable.ic_audio, "Audio", v -> pickTrack(C.TRACK_TYPE_AUDIO));
+        audio.setTag("audio");
+        buttons.addView(audio, Ui.margins(-2, -2, dp(6), 0, 0, 0));
+        TextView subs = Ui.ghost(this, R.drawable.ic_subtitles, "Sous-titres", v -> pickTrack(C.TRACK_TYPE_TEXT));
+        subs.setTag("subs");
+        buttons.addView(subs, Ui.margins(-2, -2, dp(6), 0, 0, 0));
+        TextView list = Ui.ghost(this, R.drawable.ic_list, "Chaînes", v -> showChannels(true));
         list.setTag("list");
-        buttons.addView(list, Ui.margins(-2, -2, dp(10), 0, 0, 0));
-        TextView fit = Ui.button(this, 0, "Format", v -> cycleFit());
+        buttons.addView(list, Ui.margins(-2, -2, dp(6), 0, 0, 0));
+        TextView fit = Ui.ghost(this, 0, "Format", v -> cycleFit());
         fit.setTag("fit");
-        buttons.addView(fit, Ui.margins(-2, -2, dp(10), 0, 0, 0));
-        overlay.addView(buttons, Ui.margins(-2, -2, 0, dp(16), 0, 0));
-        root.addView(overlay, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        buttons.addView(fit, Ui.margins(-2, -2, dp(6), 0, 0, 0));
+        bottom.addView(buttons, Ui.margins(-2, -2, 0, dp(16), 0, 0));
+        overlay.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
 
         chanPanel = new LinearLayout(this);
         chanPanel.setOrientation(LinearLayout.VERTICAL);
@@ -948,6 +967,10 @@ public class PlayerActivity extends Activity {
         buttons.findViewWithTag("next").setVisibility(ep && index + 1 < items.size() ? View.VISIBLE : View.GONE);
         buttons.findViewWithTag("list").setVisibility(live && items.size() > 1 ? View.VISIBLE : View.GONE);
         buttons.findViewWithTag("live").setVisibility(live && shift != null ? View.VISIBLE : View.GONE);
+        // ten seconds back or ahead: what can be sought (a film, an episode, a channel being recorded)
+        boolean seekable = !live || shift != null;
+        buttons.findViewWithTag("back10").setVisibility(seekable ? View.VISIBLE : View.GONE);
+        buttons.findViewWithTag("fwd10").setVisibility(seekable ? View.VISIBLE : View.GONE);
         seekRow.setFocusable(!live || shift != null);
         updateTimes();
     }

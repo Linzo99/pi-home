@@ -5,7 +5,6 @@ import com.sall.pitv.ui.*;
 import com.sall.pitv.player.*;
 import com.sall.pitv.iptv.*;
 import com.sall.pitv.addons.*;
-import com.sall.pitv.plugins.*;
 import com.sall.pitv.net.*;
 
 import android.content.Context;
@@ -119,8 +118,8 @@ public final class Library {
     }
 
     public void setProgress(Model.Item i, long pos, long dur) {
-        // adult titles are never written down: only this session remembers where they were left
-        if (incognito || i.adult) {
+        // private mode: only this session remembers where titles were left
+        if (incognito) {
             Progress p = quiet.get(i.key());
             if (p == null) quiet.put(i.key(), p = new Progress(i));
             p.pos = pos;
@@ -157,7 +156,7 @@ public final class Library {
             if (p.item.kind == Model.EPISODE) {
                 if (!shows.add(p.item.seriesId)) continue;
             }
-            if (p.finished() || p.pos < 30_000 || p.item.adult) continue;
+            if (p.finished() || p.pos < 30_000) continue;
             out.add(p);
             if (out.size() >= 20) break;
         }

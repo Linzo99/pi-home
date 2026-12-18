@@ -4,7 +4,6 @@ import com.sall.pitv.R;
 import com.sall.pitv.player.*;
 import com.sall.pitv.iptv.*;
 import com.sall.pitv.addons.*;
-import com.sall.pitv.plugins.*;
 import com.sall.pitv.data.*;
 import com.sall.pitv.net.*;
 
@@ -35,7 +34,6 @@ public final class SettingsPage {
     private final LinearLayout xtFields, m3uFields;
     private String type;
     private SetupServer setup;
-    private TextView privacyFirst;
 
     SettingsPage(MainActivity a) {
         this.a = a;
@@ -45,15 +43,17 @@ public final class SettingsPage {
         ScrollView sv = new ScrollView(a);
         sv.setVerticalScrollBarEnabled(false);
         LinearLayout cols = new LinearLayout(a);
+        // one column: the form, then the phone's panel under it (the section is beside the list of sections)
+        cols.setOrientation(LinearLayout.VERTICAL);
         cols.setPadding(a.dp(40), a.dp(28), a.dp(40), a.dp(40));
         sv.addView(cols);
         view = sv;
 
         LinearLayout form = new LinearLayout(a);
         form.setOrientation(LinearLayout.VERTICAL);
-        cols.addView(form, new LinearLayout.LayoutParams(a.dp(440), -2));
+        cols.addView(form, new LinearLayout.LayoutParams(-1, -2));
         TextView h = Ui.text(a, 24, Color.WHITE, true);
-        h.setText(s.isSet() ? "Paramètres" : "Bienvenue sur Pi TV");
+        h.setText(s.isSet() ? "IPTV" : "Bienvenue sur Pi TV");
         form.addView(h);
         TextView intro = Ui.text(a, 13, Ui.DIM, false);
         intro.setText(s.isSet() ? "Votre fournisseur IPTV." : "Ajoutez votre fournisseur IPTV : ici avec la télécommande, ou plus simplement depuis votre téléphone (à droite).");
@@ -108,74 +108,12 @@ public final class SettingsPage {
         LinearLayout right = new LinearLayout(a);
         right.setOrientation(LinearLayout.VERTICAL);
         right.addView(side, new LinearLayout.LayoutParams(-1, -2));
-        right.addView(privacy(), Ui.margins(-1, -2, 0, a.dp(18), 0, 0));
-        // the panel sits higher than these buttons: Right from them goes there all the same
-        reloadB.setNextFocusRightId(privacyFirst.getId());
-        saveB.setNextFocusRightId(privacyFirst.getId());
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, -2, 1f);
-        sp.leftMargin = a.dp(28);
-        sp.topMargin = a.dp(48);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+        sp.topMargin = a.dp(28);
         cols.addView(right, sp);
 
         setType(type);
         refresh();
-    }
-
-    /** private mode, and forgetting what was watched */
-    private View privacy() {
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(a.dp(22), a.dp(18), a.dp(22), a.dp(18));
-        box.setBackground(Ui.rounded(0xFF1F1F1F, a.dp(12)));
-        TextView t = Ui.text(a, 15, Color.WHITE, true);
-        t.setText("Confidentialité");
-        box.addView(t);
-        TextView about = Ui.text(a, 13, Ui.DIM, false);
-        about.setLineSpacing(a.dp(3), 1f);
-        about.setText("En mode privé, rien de ce que vous regardez n'est retenu : ni « Continuer à regarder », ni les chaînes récentes, ni la dernière source.");
-        box.addView(about, Ui.margins(-1, -2, 0, a.dp(8), 0, a.dp(14)));
-        LinearLayout buttons = new LinearLayout(a);
-        TextView[] incog = new TextView[1];
-        incog[0] = Ui.button(a, 0, incognitoLabel(), v -> {
-            Library.setIncognito(a, !Library.incognito);
-            incog[0].setText(incognitoLabel());
-            a.updateBadges();
-            Toast.makeText(a, Library.incognito ? "Mode privé activé" : "Mode privé désactivé", Toast.LENGTH_SHORT).show();
-        });
-        incog[0].setId(View.generateViewId());
-        privacyFirst = incog[0];
-        buttons.addView(incog[0]);
-        TextView[] clear = new TextView[1];
-        Runnable reset = () -> clear[0].setText("Effacer l'historique");
-        clear[0] = Ui.button(a, 0, "Effacer l'historique", v -> {
-            // asked twice: it can't be undone
-            if (!"confirm".equals(clear[0].getTag())) {
-                clear[0].setTag("confirm");
-                clear[0].setText("Appuyez encore pour effacer");
-                clear[0].postDelayed(() -> {
-                    clear[0].setTag(null);
-                    reset.run();
-                }, 4000);
-                return;
-            }
-            clear[0].setTag(null);
-            reset.run();
-            Library.clearHistory(a);
-            Toast.makeText(a, "Historique effacé (Ma liste est conservée)", Toast.LENGTH_LONG).show();
-        });
-        buttons.addView(clear[0], Ui.margins(-2, -2, a.dp(10), 0, 0, 0));
-        box.addView(buttons);
-        TextView adult = Ui.text(a, 13, Ui.DIM, false);
-        adult.setLineSpacing(a.dp(3), 1f);
-        adult.setText("Les add-ons adultes (marqués « 18+ ») ne s'affichent que dans « Adulte », après un code à 4 chiffres, et ne laissent rien dans l'historique.");
-        box.addView(adult, Ui.margins(-1, -2, 0, a.dp(18), 0, a.dp(12)));
-        TextView code = Ui.button(a, 0, Adult.hasCode(a) ? "Changer le code adulte" : "Choisir le code adulte", v -> Adult.change(a));
-        box.addView(code, Ui.margins(-2, -2, 0, 0, 0, 0));
-        return box;
-    }
-
-    private static String incognitoLabel() {
-        return Library.incognito ? "✓ Mode privé" : "Mode privé";
     }
 
     private EditText field(LinearLayout parent, String label, String hint, String value, boolean secret) {
@@ -282,18 +220,7 @@ public final class SettingsPage {
         setup = null;
     }
 
-    /** the Wi-Fi or Ethernet address: with Tailscale on, the active network is the VPN */
     private String ip() {
-        ConnectivityManager cm = a.getSystemService(ConnectivityManager.class);
-        for (android.net.Network n : cm.getAllNetworks()) {
-            android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(n);
-            if (caps == null || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) continue;
-            if (!caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
-                    && !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)) continue;
-            LinkProperties lp = cm.getLinkProperties(n);
-            if (lp == null) continue;
-            for (LinkAddress l : lp.getLinkAddresses()) if (l.getAddress() instanceof Inet4Address) return l.getAddress().getHostAddress();
-        }
-        return null;
+        return SetupServer.lanAddress(a);
     }
 }

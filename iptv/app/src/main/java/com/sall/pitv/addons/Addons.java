@@ -4,7 +4,6 @@ import com.sall.pitv.R;
 import com.sall.pitv.ui.*;
 import com.sall.pitv.player.*;
 import com.sall.pitv.iptv.*;
-import com.sall.pitv.plugins.*;
 import com.sall.pitv.data.*;
 import com.sall.pitv.net.*;
 
@@ -57,15 +56,6 @@ public final class Addons {
             base = url.replaceFirst("/manifest\\.json.*$", "");
         }
 
-        /** switched to 18+ on the add-ons page */
-        boolean marked;
-
-        /** an adult add-on: its manifest says so, or it was switched to 18+ */
-        boolean adult() {
-            JSONObject h = manifest == null ? null : manifest.optJSONObject("behaviorHints");
-            return marked || h != null && h.optBoolean("adult");
-        }
-
         /** whether it answers [resource] for this type and id */
         boolean serves(String resource, String type, String id) {
             if (manifest == null) return false;
@@ -92,8 +82,6 @@ public final class Addons {
         public final String name;
         final int kind;
         public final List<Model.Item> items;
-        /** from an adult add-on: on the Adulte page only, once the code is typed */
-        public boolean adult;
         /** a search's results: the words, asked again with each next page */
         public String search;
         /** where the catalogue's next titles are asked for (null when it can't be paged) */
@@ -116,7 +104,6 @@ public final class Addons {
         for (int k = 0; metas != null && k < metas.length(); k++) {
             Model.Item it = item(metas.optJSONObject(k), r.type);
             if (it == null) continue;
-            it.adult = r.adult;
             out.add(it);
             byKey.putIfAbsent(it.key(), it);
         }
@@ -136,17 +123,17 @@ public final class Addons {
 
     public static final class Stream {
         public String addon, name, title, url, bingeGroup;
-        /** a plugin's stream often needs a Referer or a User-Agent */
+        /** the HTTP headers a stream needs (Referer, User-Agent…) */
         public java.util.Map<String, String> headers;
 
         /** 0 unknown, 1 = 360p … 5 = 4K */
         public int quality() {
-            return Plugins.quality(name + " " + title);
+            return StreamTags.quality(name + " " + title);
         }
 
         /** the language its name or description shows: VF, VOSTFR, MULTI, VO…; "" when it doesn't say */
         public String language() {
-            return Plugins.language(name + " " + title);
+            return StreamTags.language(name + " " + title);
         }
 
         /** the source as remembered for a title: the add-on or script, and its kind of stream */
@@ -186,12 +173,7 @@ public final class Addons {
         app = c;
         dir = new File(c.getFilesDir(), "addons");
         dir.mkdirs();
-        java.util.Set<String> m = marked();
-        for (String u : urls()) {
-            Addon a = new Addon(u);
-            a.marked = m.contains(u);
-            list.add(a);
-        }
+        for (String u : urls()) list.add(new Addon(u));
     }
 
     private SharedPreferences prefs() {
@@ -224,12 +206,7 @@ public final class Addons {
         prefs().edit().putString("urls", a.toString()).apply();
         synchronized (list) {
             list.clear();
-            java.util.Set<String> m = marked();
-            for (String u : seen) {
-                Addon x = new Addon(u);
-                x.marked = m.contains(u);
-                list.add(x);
-            }
+            for (String u : seen) list.add(new Addon(u));
         }
     }
 
@@ -251,7 +228,7 @@ public final class Addons {
     /**
      * "For you": for the last few titles of this kind watched (then saved in Ma liste), the add-on
      * catalogue that gives the titles like a given one (AIOMetadata's More Like This), their
-     * answers taken in turn, the ones already watched and the adult ones left out
+     * answers taken in turn, the ones already watched left out
      */
     private Row recommended(String type) {
         Row row = new Row("Pour vous", kind(type), new ArrayList<>());
@@ -273,13 +250,13 @@ public final class Addons {
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (Library.Progress p : lib.history()) {
             Model.Item i = p.item;
-            if (i.adult || i.sid == null || !type.equals(i.stype)) continue;
+            if (i.sid == null || !type.equals(i.stype)) continue;
             String id = i.sid.split(":")[0].startsWith("tt") ? i.sid.split(":")[0] : i.sid.replaceFirst(":\\d+:\\d+$", "");
             seen.add(id);
             if (seeds.size() < 6) seeds.add(id);
         }
         for (Model.Item i : lib.favs(kind(type))) {
-            if (i.adult || i.sid == null) continue;
+            if (i.sid == null) continue;
             seen.add(i.sid);
             if (seeds.size() < 6) seeds.add(i.sid);
         }
@@ -320,27 +297,6 @@ public final class Addons {
         return row;
     }
 
-    /** an add-on switched to 18+ by hand (one whose manifest doesn't say it is) */
-    public void setMarked(String url, boolean on) {
-        java.util.Set<String> m = marked();
-        if (on) m.add(url);
-        else m.remove(url);
-        prefs().edit().putString("adult", new JSONArray(m).toString()).apply();
-        synchronized (list) {
-            for (Addon a : list) if (a.url.equals(url)) a.marked = on;
-        }
-    }
-
-    public java.util.Set<String> marked() {
-        java.util.Set<String> out = new java.util.LinkedHashSet<>();
-        try {
-            JSONArray a = new JSONArray(prefs().getString("adult", "[]"));
-            for (int i = 0; i < a.length(); i++) out.add(a.getString(i));
-        } catch (Exception ignored) {
-        }
-        return out;
-    }
-
     private java.util.Set<String> off() {
         java.util.Set<String> out = new java.util.LinkedHashSet<>();
         try {
@@ -354,7 +310,6 @@ public final class Addons {
     public static String normalize(String u) {
         u = u.trim();
         if (u.isEmpty()) return null;
-        if (Builtin.is(u)) return u.contains("/manifest.json") ? u : u.replaceFirst("/+$", "") + "/manifest.json";
         if (u.startsWith("stremio://")) u = "https://" + u.substring(10);
         if (!u.startsWith("http")) u = "https://" + u;
         if (!u.contains("/manifest.json")) u = u.replaceFirst("/+$", "") + "/manifest.json";
@@ -366,7 +321,7 @@ public final class Addons {
         java.util.Set<String> o = off();
         List<Addon> out = new ArrayList<>();
         synchronized (list) {
-            for (Addon a : list) if (!o.contains(a.url) && (Adult.unlocked || !a.adult())) out.add(a);
+            for (Addon a : list) if (!o.contains(a.url)) out.add(a);
         }
         return out;
     }
@@ -407,7 +362,6 @@ public final class Addons {
                 Row row = new Row(name, kind, new ArrayList<>());
                 row.pages = pages(a, type, c);
                 row.type = type;
-                row.adult = a.adult();
                 into.add(row);
                 jobs.add(pool.submit(() -> {
                     try {
@@ -415,7 +369,6 @@ public final class Addons {
                         for (int k = 0; metas != null && k < metas.length(); k++) {
                             Model.Item it = item(metas.optJSONObject(k), type);
                             if (it == null) continue;
-                            it.adult = row.adult;
                             row.items.add(it);
                         }
                     } catch (Exception e) {
@@ -565,7 +518,6 @@ public final class Addons {
                         for (int k = 0; metas != null && k < metas.length(); k++) {
                             Model.Item it = item(metas.optJSONObject(k), ask[0]);
                             if (it == null) continue;
-                            it.adult = a.adult();
                             l.add(it);
                         }
                     } catch (Exception e) {
@@ -586,7 +538,6 @@ public final class Addons {
                         paged.pages = asks.get(0)[2];
                         paged.type = asks.get(0)[0];
                         paged.search = q;
-                        paged.adult = a.adult();
                     }
                     if (current(gen) && !group.isEmpty()) to.found(a, kind, group, paged);
                     if (groupsLeft.decrementAndGet() == 0 && current(gen)) to.done();
@@ -647,13 +598,11 @@ public final class Addons {
             row.pages = pages;
             row.genre = genre;
             row.type = type;
-            row.adult = a.adult();
             try {
                 JSONArray metas = new JSONObject(cached(url, false)).optJSONArray("metas");
                 for (int k = 0; metas != null && k < metas.length(); k++) {
                     Model.Item it = item(metas.optJSONObject(k), type);
                     if (it == null) continue;
-                    it.adult = row.adult;
                     row.items.add(it);
                     byKey.putIfAbsent(it.key(), it);
                 }
@@ -836,8 +785,6 @@ public final class Addons {
 
     /** the response saved on disk, fetched again when older than a few hours (or forced) */
     private String cached(String url, boolean force) throws Exception {
-        // a built-in add-on's manifest is part of the app: never an old copy after an update
-        if (Builtin.is(url) && url.endsWith("/manifest.json")) return Net.text(url);
         File f = new File(dir, Integer.toHexString(url.hashCode()) + ".json");
         boolean fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < MAX_AGE;
         if (fresh && !force) return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);

@@ -5,7 +5,6 @@ import com.sall.pitv.ui.*;
 import com.sall.pitv.player.*;
 import com.sall.pitv.iptv.*;
 import com.sall.pitv.addons.*;
-import com.sall.pitv.plugins.*;
 import com.sall.pitv.data.*;
 
 import android.os.Handler;
@@ -43,6 +42,22 @@ public final class SetupServer {
         this.app = c.getApplicationContext();
         this.current = current;
         this.saved = saved;
+    }
+
+    /** the Pi's Wi-Fi or Ethernet address, for the phone: with Tailscale on, the active network is the VPN */
+    public static String lanAddress(android.content.Context c) {
+        android.net.ConnectivityManager cm = c.getSystemService(android.net.ConnectivityManager.class);
+        for (android.net.Network n : cm.getAllNetworks()) {
+            android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+            if (caps == null || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) continue;
+            if (!caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                    && !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)) continue;
+            android.net.LinkProperties lp = cm.getLinkProperties(n);
+            if (lp == null) continue;
+            for (android.net.LinkAddress l : lp.getLinkAddresses())
+                if (l.getAddress() instanceof java.net.Inet4Address) return l.getAddress().getHostAddress();
+        }
+        return null;
     }
 
     public void start() {

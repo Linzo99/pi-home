@@ -5,7 +5,6 @@ import com.sall.pitv.ui.*;
 import com.sall.pitv.player.*;
 import com.sall.pitv.iptv.*;
 import com.sall.pitv.addons.*;
-import com.sall.pitv.plugins.*;
 import com.sall.pitv.net.*;
 
 import android.content.ContentResolver;

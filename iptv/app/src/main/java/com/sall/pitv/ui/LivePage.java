@@ -4,7 +4,6 @@ import com.sall.pitv.R;
 import com.sall.pitv.player.*;
 import com.sall.pitv.iptv.*;
 import com.sall.pitv.addons.*;
-import com.sall.pitv.plugins.*;
 import com.sall.pitv.data.*;
 import com.sall.pitv.net.*;
 

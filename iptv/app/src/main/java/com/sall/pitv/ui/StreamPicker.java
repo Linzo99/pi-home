@@ -4,7 +4,6 @@ import com.sall.pitv.R;
 import com.sall.pitv.player.*;
 import com.sall.pitv.iptv.*;
 import com.sall.pitv.addons.*;
-import com.sall.pitv.plugins.*;
 import com.sall.pitv.data.*;
 import com.sall.pitv.net.*;
 
@@ -247,7 +246,7 @@ public final class StreamPicker {
         Source own = sources.get(name);
         if (own != null && !ownLinks) own.gave = true;
         // the best quality first, as the full list was; equal ones keep their arrival order
-        Comparator<Addons.Stream> best = Comparator.comparingInt((Addons.Stream s) -> Plugins.quality(s.name + " " + s.title)).reversed();
+        Comparator<Addons.Stream> best = Comparator.comparingInt((Addons.Stream s) -> StreamTags.quality(s.name + " " + s.title)).reversed();
         all.sort(best);
         for (Source x : sources.values()) x.streams.sort(best);
         update();
@@ -377,7 +376,7 @@ public final class StreamPicker {
                 : s.state == FAILED ? "pas de réponse" : n == 0 ? "aucun lien" : links(n);
         t.setText(s.name + "\n" + state);
         boolean f = t.hasFocus(), on = key.equals(selected);
-        t.setBackground(f ? Ui.rounded(Color.WHITE, a.dp(14)) : on ? Ui.glass(a, a.dp(14), 1) : null);
+        t.setBackground(Ui.chip(a, f, on));
         t.setTextColor(f ? Color.BLACK : s.state == DONE && n == 0 || s.state == FAILED ? Ui.FAINT : Color.WHITE);
     }
 

@@ -4,7 +4,6 @@ import com.sall.pitv.R;
 import com.sall.pitv.player.*;
 import com.sall.pitv.iptv.*;
 import com.sall.pitv.addons.*;
-import com.sall.pitv.plugins.*;
 import com.sall.pitv.data.*;
 import com.sall.pitv.net.*;
 
@@ -41,12 +40,12 @@ public class MainActivity extends Activity implements Catalog.Listener {
     public static final String EXTRA_OPEN = "pitv.open";
     /** words typed in Pi Home's search: Pi TV opens on its Search page with them */
     static final String EXTRA_SEARCH = "pitv.search";
-    static final int HOME = 0, LIVE = 1, MOVIES = 2, SERIES = 3, ANIME = 4, COLLECTIONS = 5, FAVS = 6, SEARCH = 7, SETTINGS = 8, ADULT = 9;
-    private static final String[] NAMES = {"Accueil", "TV en direct", "Films", "Séries", "Animes", "Collections", "Ma liste", "Recherche", "Paramètres", "Adulte"};
+    static final int HOME = 0, LIVE = 1, MOVIES = 2, SERIES = 3, ANIME = 4, COLLECTIONS = 5, FAVS = 6, SEARCH = 7, SETTINGS = 8, MANGA = 9;
+    private static final String[] NAMES = {"Accueil", "TV en direct", "Films", "Séries", "Animes", "Collections", "Ma liste", "Recherche", "Paramètres", "Mangas"};
     private static final int[] ICONS = {R.drawable.ic_home, R.drawable.ic_live, R.drawable.ic_movie, R.drawable.ic_series, R.drawable.ic_anime,
-            R.drawable.ic_collections, R.drawable.ic_fav, R.drawable.ic_search, R.drawable.ic_settings, R.drawable.ic_lock};
-    /** Paramètres' tabs: the IPTV provider, the Stremio add-ons, or the plugins */
-    private static final int TAB_IPTV = 0, TAB_ADDONS = 1, TAB_PLUGINS = 2;
+            R.drawable.ic_collections, R.drawable.ic_fav, R.drawable.ic_search, R.drawable.ic_settings, R.drawable.ic_book};
+    /** Paramètres' sections, listed on the left: the IPTV provider, the add-ons, the plugins, privacy, about */
+    private static final int TAB_IPTV = 0, TAB_ADDONS = 1, TAB_PLUGINS = 2, TAB_PRIVACY = 3, TAB_ABOUT = 4;
     private AddonsPage addonsPage;
     private int settingsTab = TAB_IPTV;
     private FrameLayout settingsBody;
@@ -59,7 +58,7 @@ public class MainActivity extends Activity implements Catalog.Listener {
     private ImageView backdrop;
     private View backdropShade;
     /** the menu's pages: Films, Séries and Animes are tabs of Collections */
-    private static final int[] NAV = {HOME, LIVE, COLLECTIONS, FAVS, SEARCH, ADULT, SETTINGS};
+    private static final int[] NAV = {HOME, LIVE, COLLECTIONS, MANGA, FAVS, SEARCH, SETTINGS};
     private LinearLayout rail;
     private final List<TextView> railItems = new ArrayList<>();
     private TextView statusLine;
@@ -71,8 +70,9 @@ public class MainActivity extends Activity implements Catalog.Listener {
     /** the page's refresh when the catalogue changes */
     private Runnable pageRefresh;
     private LivePage livePage;
-    private SettingsPage settingsPage;
     private PluginsPage pluginsPage;
+    private MangaPage mangaPage;
+    private SettingsPage settingsPage;
     private DetailsView details;
     private String backdropUrl;
     private final Runnable heroUpdate = this::applyHero;
@@ -147,24 +147,8 @@ public class MainActivity extends Activity implements Catalog.Listener {
         if (settingsPage != null) settingsPage.resume();
         if (pluginsPage != null) pluginsPage.resume();
         if (livePage != null) livePage.resumePreview();
+        if (mangaPage != null) mangaPage.resume();
         TvHome.sync(this);
-    }
-
-    @Override
-    protected void onStart() {
-        super.onStart();
-        Adult.started();
-    }
-
-    @Override
-    protected void onStop() {
-        Adult.stopped();
-        super.onStop();
-        // shut again while away: the next time Pi TV comes up, the Adulte page isn't left open
-        ui.postDelayed(() -> {
-            if (!Adult.unlocked && page == ADULT) show(HOME, false);
-            updateBadges();
-        }, 3_500);
     }
 
     @Override
@@ -178,6 +162,7 @@ public class MainActivity extends Activity implements Catalog.Listener {
     @Override
     protected void onDestroy() {
         cat.unlisten(this);
+        if (mangaPage != null) mangaPage.destroy();
         super.onDestroy();
     }
 
@@ -187,8 +172,7 @@ public class MainActivity extends Activity implements Catalog.Listener {
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
-        backdrop = new ImageView(this);
-        backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        backdrop = new Ui.Backdrop(this);
         int bw = getResources().getDisplayMetrics().widthPixels * 72 / 100, bh = getResources().getDisplayMetrics().heightPixels * 70 / 100;
         root.addView(backdrop, new FrameLayout.LayoutParams(bw, bh, Gravity.TOP | Gravity.END));
         FrameLayout shade = new FrameLayout(this);
@@ -221,14 +205,12 @@ public class MainActivity extends Activity implements Catalog.Listener {
         root.addView(rail, new FrameLayout.LayoutParams(dp(64), -1));
         expandRail(false);
 
-        // at the menu's foot: private mode on, adult add-ons open
+        // at the menu's foot: private mode on
         LinearLayout badges = new LinearLayout(this);
         badges.setOrientation(LinearLayout.VERTICAL);
         badges.setGravity(Gravity.CENTER_HORIZONTAL);
         incognitoBadge = badge(R.drawable.ic_incognito, 0xCCFFFFFF);
-        adultBadge = badge(R.drawable.ic_lock_open, Ui.RED);
         badges.addView(incognitoBadge, Ui.margins(dp(22), dp(22), 0, dp(6), 0, 0));
-        badges.addView(adultBadge, Ui.margins(dp(22), dp(22), 0, dp(6), 0, 0));
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(dp(64), -2, Gravity.BOTTOM | Gravity.START);
         bp.bottomMargin = dp(18);
         root.addView(badges, bp);
@@ -244,7 +226,7 @@ public class MainActivity extends Activity implements Catalog.Listener {
         return root;
     }
 
-    private ImageView incognitoBadge, adultBadge;
+    private ImageView incognitoBadge;
 
     private ImageView badge(int icon, int tint) {
         ImageView v = new ImageView(this);
@@ -254,11 +236,10 @@ public class MainActivity extends Activity implements Catalog.Listener {
         return v;
     }
 
-    /** shows, at the menu's foot, whether private mode is on and the adult add-ons are open */
+    /** shows, at the menu's foot, whether private mode is on */
     void updateBadges() {
         if (incognitoBadge == null) return;
         incognitoBadge.setVisibility(Library.incognito ? View.VISIBLE : View.GONE);
-        adultBadge.setVisibility(Adult.unlocked ? View.VISIBLE : View.GONE);
     }
 
     private TextView railItem(int i) {
@@ -289,12 +270,12 @@ public class MainActivity extends Activity implements Catalog.Listener {
         });
         t.setOnClickListener(v -> {
             show(which, false);
-            focusPage();
+            enterPage();
         });
         t.setOnKeyListener((v, key, e) -> {
             if (e.getAction() == KeyEvent.ACTION_DOWN && key == KeyEvent.KEYCODE_DPAD_RIGHT) {
                 if (page != which) show(which, false);
-                focusPage();
+                enterPage();
                 return true;
             }
             return false;
@@ -315,7 +296,7 @@ public class MainActivity extends Activity implements Catalog.Listener {
             boolean f = t.hasFocus(), cur = NAV[i] == page;
             t.setTextColor(f ? Color.BLACK : cur ? Color.WHITE : 0x99FFFFFF);
             t.setCompoundDrawableTintList(ColorStateList.valueOf(f ? Color.BLACK : cur ? Ui.RED : 0x99FFFFFF));
-            t.setBackground(f ? Ui.rounded(Color.WHITE, dp(12)) : cur ? Ui.glass(this, dp(12), 1) : null);
+            t.setBackground(Ui.chip(this, f, cur));
         }
     }
 
@@ -337,6 +318,15 @@ public class MainActivity extends Activity implements Catalog.Listener {
         railItems.get(Math.max(0, i < 0 ? navIndex(HOME) : i)).requestFocus();
     }
 
+    /** from the menu: into the page, Paramètres onto its list of sections first */
+    private void enterPage() {
+        if (page == SETTINGS && settingsTab < settingsTabs.size() && gridView == null && folderView == null) {
+            settingsTabs.get(settingsTab).requestFocus();
+            return;
+        }
+        focusPage();
+    }
+
     private void focusPage() {
         if (gridView != null) {
             Grid g = findGrid(gridView);
@@ -349,9 +339,14 @@ public class MainActivity extends Activity implements Catalog.Listener {
         } else if (page == COLLECTIONS && collChips != null && collChips.get(collTab).isAttachedToWindow()) {
             collChips.get(collTab).requestFocus();
         } else if (page == LIVE && livePage != null) livePage.focus();
+        else if (page == MANGA && mangaPage != null) mangaPage.focus();
         else if (page == SETTINGS && pluginsPage != null) pluginsPage.focus();
         else if (page == SETTINGS && addonsPage != null) addonsPage.focus();
         else if (page == SETTINGS && settingsPage != null) settingsPage.focus();
+        else if (page == SETTINGS && settingsTab == TAB_PRIVACY && settingsBody != null && settingsBody.findViewWithTag("first") != null)
+            settingsBody.findViewWithTag("first").requestFocus();
+        // À propos has nothing to act on: the highlight stays on its entry
+        else if (page == SETTINGS && settingsTab == TAB_ABOUT) settingsTabs.get(TAB_ABOUT).requestFocus();
         else if (pageView != null) {
             View f = pageView.findViewWithTag("first");
             if (f != null) f.requestFocus();
@@ -389,20 +384,14 @@ public class MainActivity extends Activity implements Catalog.Listener {
 
     void show(int which, boolean focus) {
         if (which == page && pageView != null) return;
-        // the adult add-ons: only after their code
-        if (which == ADULT && !Adult.unlocked) {
-            Adult.open(this, () -> {
-                updateBadges();
-                show(ADULT, true);
-            });
-            return;
-        }
         page = which;
         content.removeAllViews();
         heroTitle = null;
         pageRefresh = null;
         if (livePage != null) livePage.stopPreview();
         livePage = null;
+        if (mangaPage != null) mangaPage.destroy();
+        mangaPage = null;
         if (settingsPage != null) settingsPage.pause();
         settingsPage = null;
         if (pluginsPage != null) pluginsPage.pause();
@@ -420,6 +409,10 @@ public class MainActivity extends Activity implements Catalog.Listener {
             case SEARCH:
                 pageView = searchPage();
                 break;
+            case MANGA:
+                mangaPage = new MangaPage(this);
+                pageView = mangaPage.getView();
+                break;
             case SETTINGS:
                 pageView = settingsPage();
                 break;
@@ -434,39 +427,51 @@ public class MainActivity extends Activity implements Catalog.Listener {
     // ---------------------------------------------------------------- settings
 
     /** Paramètres: a bar of tabs over the chosen one's page */
+    /** Paramètres: its sections listed on the left, as on Android TV and Apple TV, the chosen one on the right */
     private View settingsPage() {
         LinearLayout v = new LinearLayout(this);
-        v.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout bar = new LinearLayout(this);
-        bar.setPadding(dp(40), dp(22), dp(40), 0);
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.VERTICAL);
+        nav.setPadding(dp(32), dp(28), dp(12), dp(20));
+        nav.setBackgroundColor(0xFF0E0E0E);
+        TextView title = Ui.text(this, 22, Color.WHITE, true);
+        title.setText("Paramètres");
+        nav.addView(title, Ui.margins(-1, -2, dp(14), 0, 0, dp(18)));
         settingsTabs.clear();
-        String[] names = {"IPTV", "Add-ons", "Plugins"};
+        String[] names = {"IPTV", "Add-ons", "Plugins", "Confidentialité", "À propos"};
         for (int i = 0; i < names.length; i++) {
             int tab = i;
             TextView t = Ui.line(this, 15, Color.WHITE, true);
             t.setText(names[i]);
-            t.setPadding(dp(18), dp(8), dp(18), dp(8));
+            t.setPadding(dp(14), dp(10), dp(14), dp(10));
             t.setFocusable(true);
             t.setOnFocusChangeListener((x, has) -> {
                 styleSettingsTabs();
-                // a tab opens as soon as it's highlighted, like the seasons of a series
+                // a section opens as soon as it's highlighted
                 if (has && tab != settingsTab) showSettingsTab(tab);
             });
             t.setOnClickListener(x -> focusPage());
-            // down goes into the tab's page, not to the menu on the left; up has nowhere to go
+            // up and down stay in the list; right goes into the section, left to the menu
             t.setOnKeyListener((x, key, e) -> {
                 if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
-                if (key == KeyEvent.KEYCODE_DPAD_UP) return true;
-                if (key != KeyEvent.KEYCODE_DPAD_DOWN) return false;
-                focusPage();
-                return true;
+                if (key == KeyEvent.KEYCODE_DPAD_UP) return tab == 0;
+                if (key == KeyEvent.KEYCODE_DPAD_DOWN) return tab == names.length - 1;
+                if (key == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    focusRail();
+                    return true;
+                }
+                if (key == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    focusPage();
+                    return true;
+                }
+                return false;
             });
-            bar.addView(t, Ui.margins(-2, -2, i == 0 ? 0 : dp(8), 0, 0, 0));
+            nav.addView(t, Ui.margins(-1, -2, 0, 0, 0, dp(4)));
             settingsTabs.add(t);
         }
-        v.addView(bar);
+        v.addView(nav, new LinearLayout.LayoutParams(dp(240), -1));
         settingsBody = new FrameLayout(this);
-        v.addView(settingsBody, new LinearLayout.LayoutParams(-1, 0, 1f));
+        v.addView(settingsBody, new LinearLayout.LayoutParams(0, -1, 1f));
         showSettingsTab(settingsTab);
         return v;
     }
@@ -481,7 +486,11 @@ public class MainActivity extends Activity implements Catalog.Listener {
         pageRefresh = null;
         settingsBody.removeAllViews();
         View body;
-        if (tab == TAB_PLUGINS) {
+        if (tab == TAB_PRIVACY) {
+            body = GeneralPages.privacy(this);
+        } else if (tab == TAB_ABOUT) {
+            body = GeneralPages.about(this);
+        } else if (tab == TAB_PLUGINS) {
             pluginsPage = new PluginsPage(this);
             body = pluginsPage.view;
         } else if (tab == TAB_ADDONS) {
@@ -501,7 +510,7 @@ public class MainActivity extends Activity implements Catalog.Listener {
         for (int i = 0; i < settingsTabs.size(); i++) {
             TextView t = settingsTabs.get(i);
             boolean f = t.hasFocus(), on = i == settingsTab;
-            t.setBackground(f ? Ui.rounded(Color.WHITE, dp(20)) : on ? Ui.glass(this, dp(20), 1) : null);
+            t.setBackground(Ui.chip(this, f, on));
             t.setTextColor(f ? Color.BLACK : on ? Color.WHITE : Ui.DIM);
         }
     }
@@ -627,7 +636,6 @@ public class MainActivity extends Activity implements Catalog.Listener {
                     : which == FAVS ? "Appuyez sur Pause sur une affiche ou une chaîne pour l'ajouter à votre liste."
                     : which == ANIME || which == COLLECTIONS && collTab == 3 ? "Aucun add-on d'animes : ajoutez-en un dans Paramètres."
                     : which == COLLECTIONS && collTab == 0 ? "Aucune collection : importez un export de collections Nuvio depuis le téléphone (Paramètres)."
-                    : which == ADULT ? "Aucun add-on adulte : marquez-en un « 18+ » dans Paramètres › Add-ons, ou tapez « erome » ou « tastyblacks » pour ajouter les intégrés."
                     : "Rien à afficher pour l'instant.");
             if (rows.isEmpty()) {
                 heroTitle.setText(which == COLLECTIONS ? COLL_TABS[collTab] : NAMES[which]);
@@ -639,25 +647,11 @@ public class MainActivity extends Activity implements Catalog.Listener {
         return v;
     }
 
-    /** an add-on's rows, without the adult ones (on the Adulte page only) */
-    private static List<Addons.Row> notAdult(List<Addons.Row> rows) {
-        List<Addons.Row> out = new ArrayList<>();
-        for (Addons.Row r : rows) if (!r.adult) out.add(r);
-        return out;
-    }
-
-    private static List<Model.Item> notAdultItems(java.util.Collection<Model.Item> items) {
-        List<Model.Item> out = new ArrayList<>();
-        for (Model.Item i : items) if (!i.adult) out.add(i);
-        return out;
-    }
-
     private List<Rows.Row> rowsFor(int which) {
         List<Rows.Row> r = new ArrayList<>();
         switch (which) {
             case HOME: {
                 List<Library.Progress> cw = lib.continueWatching();
-                cw.removeIf(p -> p.item.adult);
                 r.add(new Rows.Row("Continuer à regarder", Rows.WIDE, cw));
                 // the collections, near the top as in Nuvio
                 r.addAll(shelfRows());
@@ -667,7 +661,7 @@ public class MainActivity extends Activity implements Catalog.Listener {
                 r.add(new Rows.Row("Séries ajoutées récemment", Rows.POSTER, Catalog.recent(cat.allSeries, 30)));
                 // the first catalogue of each add-on kind
                 Addons ad = Addons.get(this);
-                for (List<Addons.Row> l : List.of(notAdult(ad.movies), notAdult(ad.series), notAdult(ad.anime))) {
+                for (List<Addons.Row> l : List.of(ad.movies, ad.series, ad.anime)) {
                     if (!l.isEmpty()) r.add(new Rows.Row(l.get(0).name, Rows.POSTER, l.get(0).items).all(l.get(0)));
                 }
                 r.add(new Rows.Row("Chaînes favorites", Rows.CHANNEL, lib.favs(Model.LIVE)));
@@ -687,16 +681,16 @@ public class MainActivity extends Activity implements Catalog.Listener {
             }
             case MOVIES:
                 r.add(new Rows.Row("Ajoutés récemment", Rows.POSTER, Catalog.recent(cat.allMovies, 40)));
-                for (Addons.Row a : notAdult(Addons.get(this).movies)) r.add(new Rows.Row(a.name, Rows.POSTER, a.items).all(a));
+                for (Addons.Row a : Addons.get(this).movies) r.add(new Rows.Row(a.name, Rows.POSTER, a.items).all(a));
                 for (Model.Category c : cat.movies) r.add(new Rows.Row(c.name + "  ·  " + c.items.size(), Rows.POSTER, c.items).all(c));
                 break;
             case SERIES:
                 r.add(new Rows.Row("Ajoutées récemment", Rows.POSTER, Catalog.recent(cat.allSeries, 40)));
-                for (Addons.Row a : notAdult(Addons.get(this).series)) r.add(new Rows.Row(a.name, Rows.POSTER, a.items).all(a));
+                for (Addons.Row a : Addons.get(this).series) r.add(new Rows.Row(a.name, Rows.POSTER, a.items).all(a));
                 for (Model.Category c : cat.series) r.add(new Rows.Row(c.name + "  ·  " + c.items.size(), Rows.POSTER, c.items).all(c));
                 break;
             case ANIME:
-                for (Addons.Row a : notAdult(Addons.get(this).anime)) r.add(new Rows.Row(a.name, Rows.POSTER, a.items).all(a));
+                for (Addons.Row a : Addons.get(this).anime) r.add(new Rows.Row(a.name, Rows.POSTER, a.items).all(a));
                 break;
             case COLLECTIONS:
                 if (collTab == 0) r.addAll(shelfRows());
@@ -704,20 +698,9 @@ public class MainActivity extends Activity implements Catalog.Listener {
                 break;
             case FAVS:
                 r.add(new Rows.Row("Chaînes", Rows.CHANNEL, lib.favs(Model.LIVE)));
-                r.add(new Rows.Row("Films", Rows.POSTER, notAdultItems(lib.favs(Model.MOVIE))));
-                r.add(new Rows.Row("Séries", Rows.POSTER, notAdultItems(lib.favs(Model.SERIES))));
+                r.add(new Rows.Row("Films", Rows.POSTER, lib.favs(Model.MOVIE)));
+                r.add(new Rows.Row("Séries", Rows.POSTER, lib.favs(Model.SERIES)));
                 break;
-            case ADULT: {
-                // their saved titles, then every catalogue of the adult add-ons
-                List<Model.Item> mine = new ArrayList<>();
-                for (Model.Item i : merge(lib.favs(Model.MOVIE), lib.favs(Model.SERIES))) if (i.adult) mine.add(i);
-                r.add(new Rows.Row("Ma liste", Rows.POSTER, mine));
-                Addons ad = Addons.get(this);
-                for (List<Addons.Row> l : List.of(ad.movies, ad.series, ad.anime)) {
-                    for (Addons.Row a : l) if (a.adult) r.add(new Rows.Row(a.name, Rows.POSTER, a.items).all(a));
-                }
-                break;
-            }
         }
         return r;
     }
@@ -747,7 +730,7 @@ public class MainActivity extends Activity implements Catalog.Listener {
                     TextView c = chips.get(k);
                     boolean f = c.hasFocus(), on = k == collTab;
                     c.setTextColor(f ? Color.BLACK : on ? Color.WHITE : 0xB3FFFFFF);
-                    c.setBackground(f ? Ui.rounded(Color.WHITE, dp(18)) : on ? Ui.glass(this, dp(18), 1) : null);
+                    c.setBackground(Ui.chip(this, f, on));
                 }
             };
             t.setOnFocusChangeListener((x, has) -> {
@@ -792,7 +775,7 @@ public class MainActivity extends Activity implements Catalog.Listener {
             TextView c = chips.get(k);
             boolean on = k == collTab;
             c.setTextColor(on ? Color.WHITE : 0xB3FFFFFF);
-            c.setBackground(on ? Ui.glass(this, dp(18), 1) : null);
+            c.setBackground(Ui.chip(this, false, on));
         }
     }
 
@@ -805,11 +788,6 @@ public class MainActivity extends Activity implements Catalog.Listener {
         return r;
     }
 
-    private static List<Model.Item> merge(List<Model.Item> a, List<Model.Item> b) {
-        List<Model.Item> l = new ArrayList<>(a);
-        l.addAll(b);
-        return l;
-    }
 
     Rows.Callbacks rowCallbacks() {
         return new Rows.Callbacks() {
@@ -914,6 +892,19 @@ public class MainActivity extends Activity implements Catalog.Listener {
         rail.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         root.addView(details.view, new FrameLayout.LayoutParams(-1, -1));
         details.focus();
+    }
+
+    /** a page over the whole screen, menu included (a manga's), the rest out of the highlight's way */
+    void openOverlay(View v) {
+        content.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        rail.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        root.addView(v, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    void closeOverlay(View v) {
+        root.removeView(v);
+        content.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        rail.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
     }
 
     void closeDetails(boolean refocus) {
@@ -1230,7 +1221,7 @@ public class MainActivity extends Activity implements Catalog.Listener {
                     next.requestFocus();
                     reveal(next);
                 } else {
-                    settingsTabs.get(settingsTab).requestFocus();
+                    // the section's top: it stays, scrolled up (Left goes back to the sections)
                     ScrollView sv = scrollParent(f);
                     if (sv != null) sv.smoothScrollTo(0, 0);
                 }
@@ -1270,6 +1261,7 @@ public class MainActivity extends Activity implements Catalog.Listener {
                 return true;
             }
             if (livePage != null && livePage.back()) return true;
+            if (mangaPage != null && mangaPage.back()) return true;
             if (gridView != null) {
                 closeGrid();
                 return true;

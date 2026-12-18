@@ -4,7 +4,6 @@ import com.sall.pitv.R;
 import com.sall.pitv.player.*;
 import com.sall.pitv.iptv.*;
 import com.sall.pitv.addons.*;
-import com.sall.pitv.plugins.*;
 import com.sall.pitv.data.*;
 import com.sall.pitv.net.*;
 
@@ -33,7 +32,7 @@ public final class Grid extends RecyclerView {
         List<Model.Item> next(int skip) throws Exception;
     }
 
-    private final MainActivity a;
+    private final android.app.Activity a;
     private final Rows.Callbacks cb;
     private final Pager pager;
     private final List<Model.Item> items = new ArrayList<>();
@@ -46,15 +45,15 @@ public final class Grid extends RecyclerView {
     /** told how many titles the page holds, and whether more are coming */
     Runnable changed;
 
-    Grid(MainActivity a, List<Model.Item> first, Pager pager, Rows.Callbacks cb) {
+    Grid(android.app.Activity a, List<Model.Item> first, Pager pager, Rows.Callbacks cb) {
         super(a);
         this.a = a;
         this.cb = cb;
         this.pager = pager;
         ended = pager == null;
         add(first);
-        cardW = a.dp(104);
-        gap = a.dp(14);
+        cardW = Ui.dp(a, 104);
+        gap = Ui.dp(a, 14);
         layout = new GridLayoutManager(a, 6) {
             // the highlighted row always comes to the same place, the top: each move scrolls by
             // exactly one row, instead of Android's "just enough to show it"
@@ -71,7 +70,7 @@ public final class Grid extends RecyclerView {
         setLayoutManager(layout);
         setClipToPadding(false);
         setClipChildren(false);
-        setPadding(a.dp(48), a.dp(10), a.dp(48), a.dp(120));
+        setPadding(Ui.dp(a, 48), Ui.dp(a, 10), Ui.dp(a, 48), Ui.dp(a, 120));
         setItemAnimator(null);
         setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
         setAdapter(new Cards());
@@ -81,7 +80,7 @@ public final class Grid extends RecyclerView {
 
     /** where the highlighted row's top sits: under the top padding, room left for its growth */
     private int align() {
-        return getPaddingTop() + a.dp(8);
+        return getPaddingTop() + Ui.dp(a, 8);
     }
 
     /** puts the highlight on [pos], bringing its row up first when it isn't laid out yet */
@@ -154,7 +153,7 @@ public final class Grid extends RecyclerView {
         if (loading || ended) return;
         loading = true;
         int skip = items.size();
-        a.cat.async(() -> pager.next(skip), l -> {
+        Catalog.get(a).async(() -> pager.next(skip), l -> {
             loading = false;
             // a failed page (null) is asked again on the next move
             if (l == null) return;

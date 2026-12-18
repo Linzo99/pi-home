@@ -5,7 +5,6 @@ import com.sall.pitv.ui.*;
 import com.sall.pitv.player.*;
 import com.sall.pitv.iptv.*;
 import com.sall.pitv.addons.*;
-import com.sall.pitv.plugins.*;
 import com.sall.pitv.data.*;
 
 import java.io.BufferedInputStream;
@@ -89,8 +88,6 @@ public final class Net {
     public static final String BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 
     public static String text(String url) throws IOException {
-        // an add-on built into Pi TV answers here, without the network
-        if (Builtin.is(url)) return Builtin.answer(url);
         return new String(bytes(url), java.nio.charset.StandardCharsets.UTF_8);
     }
 

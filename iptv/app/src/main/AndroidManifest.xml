@@ -42,6 +42,14 @@
             android:launchMode="singleTop"
             android:screenOrientation="landscape" />
 
+        <!-- the mangas' reader (the Mangas page itself is part of MainActivity) -->
+
+        <activity
+            android:name=".ui.ReaderActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
         <!-- the name it had before the code was split into packages: launcher rows and
              shortcuts saved with it still open the app -->
         <activity-alias
