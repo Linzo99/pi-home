@@ -438,6 +438,9 @@ public class MainActivity extends Activity implements Catalog.Listener {
         title.setText("Paramètres");
         nav.addView(title, Ui.margins(-1, -2, dp(14), 0, 0, dp(18)));
         settingsTabs.clear();
+        // whether the highlight was already in the list: coming from the section, it goes back to
+        // that section's entry, not to whichever entry is nearest
+        boolean[] inNav = {false};
         String[] names = {"IPTV", "Add-ons", "Plugins", "Confidentialité", "À propos"};
         for (int i = 0; i < names.length; i++) {
             int tab = i;
@@ -446,9 +449,15 @@ public class MainActivity extends Activity implements Catalog.Listener {
             t.setPadding(dp(14), dp(10), dp(14), dp(10));
             t.setFocusable(true);
             t.setOnFocusChangeListener((x, has) -> {
+                if (has && !inNav[0] && tab != settingsTab && settingsTab < settingsTabs.size()) {
+                    inNav[0] = true;
+                    settingsTabs.get(settingsTab).requestFocus();
+                    return;
+                }
                 styleSettingsTabs();
                 // a section opens as soon as it's highlighted
                 if (has && tab != settingsTab) showSettingsTab(tab);
+                ui.post(() -> inNav[0] = nav.hasFocus());
             });
             t.setOnClickListener(x -> focusPage());
             // up and down stay in the list; right goes into the section, left to the menu
@@ -1239,6 +1248,17 @@ public class MainActivity extends Activity implements Catalog.Listener {
                 return true;
             }
         }
+        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT && page == SETTINGS && settingsBody != null) {
+            // left moves along the line; from its start, back to the section's entry in the list
+            // (not up to whatever is nearest on the left, nor to another section)
+            View f = getCurrentFocus();
+            if (f != null && inside(f, settingsBody) && !(f instanceof EditText && ((EditText) f).getSelectionStart() > 0)) {
+                View next = android.view.FocusFinder.getInstance().findNextFocus((ViewGroup) settingsBody, f, View.FOCUS_LEFT);
+                if (next != null && sameLine(f, next)) next.requestFocus();
+                else if (settingsTab < settingsTabs.size()) settingsTabs.get(settingsTab).requestFocus();
+                return true;
+            }
+        }
         if (e.getAction() == KeyEvent.ACTION_DOWN && e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN && page == SETTINGS && settingsBody != null) {
             // down stays in the tab's page: Android's own search would jump to the menu on the left
             View f = getCurrentFocus();
@@ -1268,6 +1288,11 @@ public class MainActivity extends Activity implements Catalog.Listener {
             }
             if (folderView != null) {
                 closeFolder();
+                return true;
+            }
+            if (page == SETTINGS && settingsBody != null && getCurrentFocus() != null && inside(getCurrentFocus(), settingsBody)
+                    && settingsTab < settingsTabs.size()) {
+                settingsTabs.get(settingsTab).requestFocus();
                 return true;
             }
             if (!rail.hasFocus()) {
